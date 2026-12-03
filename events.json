@@ -1,5 +1,5 @@
 {
- "version": 5,
+ "version": 6,
  "updated": "2026-12-03",
  "note": "Shared by every kingdom. Bump version when editing so open pages and KSCompanion pick it up. cycle options: days = days of the event to show (empty = all), lastDay = mark the last day, highlight = stands out in KSCompanion. trials = Mystic Trials (days: 0 = Monday); slots = possible hours (UTC) of Eternity's Reach and of the Friday Sanctuary/Fortress battles; legions = registration days and battle day of each legion event.",
  "shared": {
@@ -589,6 +589,20 @@
     "emoji": "👑",
     "name": "Call of the Sovereign",
     "len": 3,
+    "every": 28,
+    "showDay": false,
+    "maxDay": 0,
+    "startTime": "",
+    "endTime": "",
+    "days": [],
+    "lastDay": true,
+    "highlight": false
+   },
+   {
+    "id": "kect3n",
+    "emoji": "🎫",
+    "name": "Champagne Fair",
+    "len": 2,
     "every": 28,
     "showDay": false,
     "maxDay": 0,
