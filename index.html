@@ -112,7 +112,8 @@ a{color:var(--accent)}
       <select id="newAllianceKingdom"></select>
       <button id="btnAddAlliance">+ Add</button>
     </div>
-    <div class="muted" style="margin-top:4px">The new alliance starts with the times of the alliance chosen at the top.</div>
+    <label class="row" style="margin-top:6px;gap:6px"><input type="checkbox" id="newAllianceCopy"> <span id="newAllianceCopyText">Copy the times of the alliance chosen at the top</span></label>
+    <div class="muted" style="margin-top:4px">Otherwise it starts with the usual times (Bear Traps, legions, Viking Vengeance), all off.</div>
     <div class="err" id="newAllianceErr"></div>
   </details>
 
@@ -316,7 +317,7 @@ function allDefaultEvents(variant){
   const old = variant === 'old';
   const C = (id,emoji,name,start,len,every,on)=>Object.assign({id,emoji,name,start,len,every,on:!!on,showDay:DAYNUM_IDS.includes(id),maxDay:{brawl:6,kvkprep:5}[id]||0, endTime:{brawl:'12 UTC',kvkprep:'10 UTC'}[id]||'', startTime:{castle:'12 UTC',kvkbattle:'12 UTC'}[id]||''}, eventOptions(id));
   return [
-      C('brawl','🌟 '+G.brawl,'Alliance Brawl',0,7,28,1),
+      C('brawl',G.brawl,'Alliance Brawl',0,7,28,1),
       C('merchant','📦','Merchant Empire',0,7,28,1),
       C('swordland','🏯','Swordland Showdown',0,7,14,0),
       C('championship','🚩','Alliance Championship',0,7,7,0),
@@ -326,7 +327,7 @@ function allDefaultEvents(variant){
       C('desert',old?'🏆':'🐺',old?"Champion's Way":'Desert Trial',2,3,14,1),
       C('officer1','👊','Officer Project',2,2,14,1),
       C('armament2',G.armament,'Armament Competition',4,2,14,1),
-      C('divination','🔮','Mystic Divination',4,2,28,1),
+      C('divination','🔮','Mystic Divination',4,2,14,1),
       C('officer2','👊','Officer Project',6,2,14,1),
       C('hallheroes','🦸','Hall of Heroes',6,3,7,0),
       C('sg','💪','Strongest Governor',7,7,28,1),
@@ -337,16 +338,61 @@ function allDefaultEvents(variant){
       C('beasts','🐗','Defeat Beasts',8,2,28,1),
       C('brew','🍯','Brew Workshop',9,3,28,1),
       C('allout','💥','All Out',11,2,28,1),
-      C('castle','🌟 🏰','Castle Battle',12,1,28,1),
+      C('castle','🏰','Castle Battle',12,1,28,1),
       C('cesares','👹','Cesares Fury',12,3,28,1),
       C('mobilization','🏆','Alliance Mobilization',14,7,28,1),
       C('triclash','🏤','Tri-Alliance Clash',14,6,28,0),
-      C('kvkmatch','🌟 🏰','KvK: Matchmaking Phase',19,2,28,1),
-      C('kvkprep','🌟 🏰','KvK: Prep Phase',21,6,28,1),
-      C('kvkbattle','🌟 🏰','KvK Castle Battle',26,1,28,1),
+      C('kvkmatch','🏰','KvK: Matchmaking Phase',19,2,28,1),
+      C('kvkprep','🏰','KvK: Prep Phase',21,6,28,1),
+      C('kvkbattle','🏰','KvK Castle Battle',26,1,28,1),
   ];
 }
 const ORDER = allDefaultEvents('young').map(e=>e.id);
+// Kingdom events: their format (name, length, period, options) is shared, their dates are each kingdom's own.
+// events.json can publish them as shared.kingdomEvents; these are the defaults. gen4Name/gen4Emoji: Gen 4+ kingdoms.
+const FORMAT_KEYS = ['emoji','name','len','every','showDay','maxDay','startTime','endTime','days','lastDay','highlight'];
+function defaultKingdomEvents(){
+  return allDefaultEvents('young').filter(e=>!GLOBAL_IDS.includes(e.id)).map(e=>{
+    const t = {id:e.id}; for (const k of FORMAT_KEYS) t[k] = clone(e[k]);
+    if (e.id === 'desert'){ t.gen4Name = "Champion's Way"; t.gen4Emoji = '🏆'; }
+    return t;
+  });
+}
+function templateFor(t, variant){
+  const e = {}; for (const k of FORMAT_KEYS) if (t[k] !== undefined) e[k] = clone(t[k]);
+  if (variant === 'old' && t.gen4Name){ e.name = t.gen4Name; if (t.gen4Emoji) e.emoji = t.gen4Emoji; }
+  return e;
+}
+// Gives every kingdom the published kingdom events: an event it has (same id, or same name) takes the new format
+// (length, period, options) and keeps its dates, on/off, name and icon; one it lacks is added without a date
+// ("set the start date"). Gen 4+ kingdoms get the Gen 4+ name and icon. Own events are left alone.
+function applyKingdomEvents(st, templates){
+  if (!Array.isArray(templates) || !templates.length) return 0;
+  let added = 0;
+  for (const k of Object.values(st.kingdoms || {})){
+    k.cycle = k.cycle || [];
+    for (const t of templates){
+      if (!t || !t.id) continue;
+      const names = [t.name, t.gen4Name].filter(Boolean).map(x=>x.toLowerCase());
+      let ev = k.cycle.find(c=>c.id===t.id) || k.cycle.find(c=>names.includes(String(c.name||'').toLowerCase()));
+      const f = templateFor(t, k.variant);
+      if (ev){
+        ev.id = t.id;
+        for (const key of FORMAT_KEYS) if (key !== 'name' && key !== 'emoji' && f[key] !== undefined) ev[key] = f[key];
+        // Gen 4+ switch, only while the event still has the published name
+        if (t.gen4Name){
+          const young = templateFor(t, 'young'), old = templateFor(t, 'old');
+          const from = k.variant === 'old' ? young : old;
+          if (ev.name === from.name){ ev.name = f.name; if (!ev.emoji || ev.emoji === from.emoji) ev.emoji = f.emoji; }
+        }
+        if (hasStart(ev)) ev.start = mod(+ev.start, Math.max(1, ev.every|0));
+      } else {
+        k.cycle.push(Object.assign({id:t.id, on:true, start:null}, f)); added++;
+      }
+    }
+  }
+  return added;
+}
 // Game settings that events.json can also publish (shared.slots, shared.legions, shared.trials)
 const ETERNITY_SLOTS = [2, 5, 11, 14, 16, 18, 21];
 const DEFAULT_LEGIONS = [
@@ -437,6 +483,8 @@ function defaultAlliance(kingdom){
       {id:'trap2',on:false,emoji:'🐻',label:'Trap 2',time:'12 UTC',group:'Bear Traps',rule:{type:'every',date:'2026-11-12',every:2}},
       {id:'trap1',on:false,emoji:'🐻',label:'Trap 1',time:'20 UTC',group:'Bear Traps',rule:{type:'every',date:'2026-11-12',every:2}},
       ...defaultLegionTimes(),
+      {id:'vv1',on:false,emoji:G.viking,label:'Viking Vengeance',time:'0 UTC',group:'Viking Vengeance',rule:{type:'event',ev:'vikings',from:1,to:1}},
+      {id:'vv3',on:false,emoji:G.viking,label:'Viking Vengeance',time:'0 UTC',group:'Viking Vengeance',rule:{type:'event',ev:'vikings',from:3,to:3}},
     ],
     battles:[],
     days:{}
@@ -457,7 +505,13 @@ function makeView(a, k, g, sh){
   return Object.assign({}, a, {title:g.title, opts:g.opts, notes:g.notes, presets:g.presets, trials:g.trials, anchor:sh.anchor, cycle, special:sh.special.concat(k.special)});
 }
 
+// The highlight is shown as a star before the icon (KvK, Castle Battle)
+const STAR = '🌟';
+function evEmoji(ev){ const e = String(ev.emoji||''); return ev.highlight && !e.startsWith(STAR) ? (e ? STAR + ' ' + e : STAR) : e; }
+// A kingdom event added from events.json starts without a date until it is set: it is never shown before that
+function hasStart(ev){ return ev.start !== null && ev.start !== undefined && ev.start !== '' && !isNaN(+ev.start); }
 function cycleHit(p, ev, n){
+  if (!hasStart(ev)) return null;
   const a = dnum(p.anchor);
   const every = Math.max(1, ev.every|0), len = Math.max(1, ev.len|0);
   const off = mod(n - a - ev.start, every);
@@ -465,6 +519,7 @@ function cycleHit(p, ev, n){
   return null;
 }
 function cycleNearest(p, ev, n){
+  if (!hasStart(ev)) return null;
   const h = cycleHit(p, ev, n); if (h) return h;
   const a = dnum(p.anchor), every = Math.max(1, ev.every|0);
   const s = n + (every - mod(n - a - ev.start, every));
@@ -500,8 +555,8 @@ function eventsFor(p, n){
   const list = [];
   for (const ev of p.cycle){ if (!ev.on) continue;
     const h = cycleHit(p, ev, n), t = cycleHit(p, ev, n+1);
-    if (h){ if (showsOn(ev, h.dayIdx)) list.push({key:'c:'+ev.id, emoji:ev.emoji, name:ev.name, start:h.start, end:h.end, dayIdx:h.dayIdx, showDay:!!ev.showDay, maxDay:ev.maxDay|0, endTime:ev.endTime||'', startTime:ev.startTime||'', lastDay:ev.lastDay!==false, kind:h.start===n?'starts':'ongoing'}); }
-    else if (t && t.start===n+1 && showsOn(ev, 1)) list.push({key:'c:'+ev.id, emoji:ev.emoji, name:ev.name, start:t.start, end:t.end, startTime:ev.startTime||'', kind:'tomorrow'});
+    if (h){ if (showsOn(ev, h.dayIdx)) list.push({key:'c:'+ev.id, emoji:evEmoji(ev), name:ev.name, start:h.start, end:h.end, dayIdx:h.dayIdx, showDay:!!ev.showDay, maxDay:ev.maxDay|0, endTime:ev.endTime||'', startTime:ev.startTime||'', lastDay:ev.lastDay!==false, kind:h.start===n?'starts':'ongoing'}); }
+    else if (t && t.start===n+1 && showsOn(ev, 1)) list.push({key:'c:'+ev.id, emoji:evEmoji(ev), name:ev.name, start:t.start, end:t.end, startTime:ev.startTime||'', kind:'tomorrow'});
   }
   for (const sp of p.special){ if (!sp.on) continue;
     const h = specialHit(sp, n), t = specialHit(sp, n+1);
@@ -652,7 +707,7 @@ function cycleDayInfo(p, n){
 
 // ---------------- state ----------------
 const LS_KEY = 'ks-daily-agenda-v1';
-const SCHEMA = 18;
+const SCHEMA = 19;
 let S = null;   // {schema, alliances:{name:alliance}, kingdoms:{name:kingdom}, active, updatedAt}
 let curDay = todayUtc();
 let outEdited = false;
@@ -697,7 +752,20 @@ function upgradeState(st){
   if (v <= 15) datesV16(st);
   if (v <= 16) hashKingdomsV17(st);
   optionsV18(st);
+  starsV19(st);
   return true;
+}
+// v18 -> v19: the star is no longer typed in the icon: the highlight adds it. "🌟 🏰" becomes "🏰" with highlight on
+// (known events keep their published setting: Alliance Brawl has no highlight).
+function starsV19(st){
+  const lists = [st.shared && st.shared.cycle, ...Object.values(st.kingdoms||{}).map(k=>k.cycle)];
+  for (const list of lists) for (const ev of (list||[])){
+    const e = String(ev.emoji||'');
+    if (!e.startsWith(STAR)) continue;
+    ev.emoji = e.slice(STAR.length).trim();
+    ev.highlight = ORDER.includes(ev.id) ? HIGHLIGHT_IDS.includes(ev.id) : true;
+  }
+  st.schema = SCHEMA;
 }
 // v15 -> v16: dates seen in game (27/11/2026). K2116: Mystic Divination 27-28/11. K1130: Fishing Tournament 24-26/11.
 // Days are counted from the shared cycle start (Monday 09/11/2026 by default).
@@ -1080,10 +1148,10 @@ function renderGeneral(){
 function cycleEditors(ev, onDates){
   const anchor = ()=>dnum(SH().anchor);
   const near = cycleNearest(V(), ev, curDay);
-  const startInp = inp('date', diso(near.start), '', val=>{ if(!val) return; ev.start = mod(dnum(val)-anchor(), Math.max(1,ev.every|0)); onDates(); settingsChanged(); });
+  const startInp = inp('date', near ? diso(near.start) : '', '', val=>{ if(!val) return; ev.start = mod(dnum(val)-anchor(), Math.max(1,ev.every|0)); onDates(); settingsChanged(); });
   const lenInp = inp('number', ev.len, '', x=>{ev.len=Math.max(1,x|0); onDates(); settingsChanged();});
   const sel=document.createElement('select'); for(const n of [7,14,28]){ const o=document.createElement('option'); o.value=n; o.textContent=n+' days'; if(ev.every===n) o.selected=true; sel.appendChild(o);}
-  sel.onchange=()=>{ const s0=cycleNearest(V(), ev, curDay).start; ev.every=+sel.value; ev.start=mod(s0-anchor(), ev.every); onDates(); settingsChanged(); };
+  sel.onchange=()=>{ const n0=cycleNearest(V(), ev, curDay); ev.every=+sel.value; if (n0) ev.start=mod(n0.start-anchor(), ev.every); onDates(); settingsChanged(); };
   const dayCb = inp('checkbox', ev.showDay, '', x=>{ev.showDay=x; settingsChanged();});
   const maxInp = inp('number', ev.maxDay||'', '', x=>{ev.maxDay=Math.max(0,x|0); settingsChanged();}); maxInp.placeholder='max'; maxInp.style.width='52px';
   const endInp = inp('text', ev.endTime||'', 'emo', x=>{ev.endTime=x.trim(); settingsChanged();}); endInp.placeholder='e.g. 12 UTC'; endInp.style.width='80px'; endInp.title='Hour the last day ends, if not midnight';
@@ -1100,7 +1168,7 @@ function renderFixed(){
   for (const ev of list){
     const wrap=document.createElement('div'); wrap.style.cssText='padding:4px 0';
     const top=document.createElement('div'); top.className='fixrow';
-    const name=document.createElement('span'); name.className='grow'; name.textContent=(ev.emoji?ev.emoji+' ':'')+ev.name+(ev.showDay?'  (day #)':'');
+    const name=document.createElement('span'); name.className='grow'; const em=evEmoji(ev); name.textContent=(em?em+' ':'')+ev.name+(ev.showDay?'  (day #)':'');
     const dates=document.createElement('div'); dates.className='muted';
     const upd=()=>{ const n=cycleNearest(V(), ev, curDay); dates.textContent=ddm(n.start)+'–'+ddm(n.end)+' · every '+ev.every+' days'; };
     upd();
@@ -1129,7 +1197,7 @@ function cycleTable(tb, k){
   for (const ev of k.cycle.slice().sort((x,y)=>orderOf(x.id)-orderOf(y.id))){
     const r=document.createElement('tr');
     const dates=document.createElement('span'); dates.className='muted';
-    const upd=()=>{ const n=cycleNearest(V(), ev, curDay); dates.textContent=ddm(n.start)+'–'+ddm(n.end); };
+    const upd=()=>{ const n=cycleNearest(V(), ev, curDay); dates.textContent = n ? ddm(n.start)+'–'+ddm(n.end) : '⚠ set the start date'; dates.className = n ? 'muted' : 'err'; };
     upd();
     const e = cycleEditors(ev, upd);
     r.append(
@@ -1182,7 +1250,7 @@ function ruleEditor(obj, view){
       rest.append(inp('date', r.date, '', x=>{r.date=x; settingsChanged();}), document.createTextNode('every'), inp('number', r.every, '', x=>{r.every=Math.max(1,x|0); settingsChanged();}), document.createTextNode('days'));
     } else if (r.type==='event'){
       const s=document.createElement('select'), v=VW();
-      for (const ev of v.cycle){ const o=document.createElement('option'); o.value=ev.id; o.textContent=ev.name+' ('+ddm(cycleNearest(v,ev,curDay).start)+')'; if(ev.id===r.ev) o.selected=true; s.appendChild(o); }
+      for (const ev of v.cycle){ const o=document.createElement('option'); o.value=ev.id; const nx=cycleNearest(v,ev,curDay); o.textContent=ev.name+(nx ? ' ('+ddm(nx.start)+')' : ' (no date)'); if(ev.id===r.ev) o.selected=true; s.appendChild(o); }
       s.onchange=()=>{ r.ev=s.value; settingsChanged(); };
       const un=document.createElement('select');
       const o0=document.createElement('option'); o0.value=''; o0.textContent='(always)'; un.appendChild(o0);
@@ -1277,6 +1345,7 @@ function renderSelectors(){
   const nk=$('newAllianceKingdom'), cur=nk.value; nk.innerHTML='';
   for (const kn of Object.keys(S.kingdoms).sort(kSort)){ const o=document.createElement('option'); o.value=kn; o.textContent=kn; nk.appendChild(o); }
   nk.value = S.kingdoms[cur] ? cur : A().kingdom;
+  $('newAllianceCopyText').textContent = 'Copy the times of ' + S.active;
 }
 
 // Cards keep their open/closed state in this browser
@@ -1345,7 +1414,8 @@ function renderKingdoms(){
   for (const kn of names){
     const k=S.kingdoms[kn];
     const allies=Object.keys(S.alliances).filter(n=>S.alliances[n].kingdom===kn).sort();
-    const det=itemCard('k:'+kn, kn + (k.variant==='old' ? ' · Gen 4+' : ''), 'Alliances: ' + (allies.join(', ') || 'none'));
+    const undated=k.cycle.filter(c=>!hasStart(c)).length;
+    const det=itemCard('k:'+kn, kn + (k.variant==='old' ? ' · Gen 4+' : ''), (undated ? '⚠ ' + undated + ' without a date · ' : '') + 'Alliances: ' + (allies.join(', ') || 'none'));
     const f=el('div','fields');
     const num=inp('text', kn.replace(/^#/,''), '', ()=>{}); num.inputMode='numeric'; num.style.width='90px';
     const err=el('div','err');
@@ -1444,19 +1514,19 @@ document.querySelectorAll('details[data-key]').forEach(d=>keepCard(d, 'c:'+d.dat
 // alliance / kingdom management
 $('allianceSel').onchange=e=>{ S.active=e.target.value; persist(); renderAll(); };
 // Gen 4+: Champion's Way replaces Desert Trial (same dates). Fishing Tournament and Mystic Divination run in both.
+// Gen 4+: kingdom events take their Gen 4+ name and icon (Desert Trial -> Champion's Way); dates stay
+function kingdomTemplates(){ const t = SH().kingdomEvents; return Array.isArray(t) && t.length ? t : defaultKingdomEvents(); }
 function setGeneration(k, old){
   k.variant = old ? 'old' : 'young';
-  if (!k.cycle.some(c=>c.id==='desert')) k.cycle.push(clone(defaultKingdom(k.variant).cycle.find(c=>c.id==='desert')));
-  const d = k.cycle.find(c=>c.id==='desert');
-  if (old && d.name==='Desert Trial'){ d.name="Champion's Way"; d.emoji='🏆'; }
-  if (!old && d.name==="Champion's Way"){ d.name='Desert Trial'; d.emoji='🐺'; }
+  applyKingdomEvents({kingdoms:{x:k}}, kingdomTemplates());
 }
 $('btnAddAlliance').onclick=()=>{
   const n=$('newAllianceTag').value.trim(), kn=$('newAllianceKingdom').value, err=$('newAllianceErr');
   if (!TAG_RE.test(n)){ err.textContent='An alliance tag is 3 letters or digits.'; return; }
   if (S.alliances[n]){ err.textContent=n+' already exists.'; return; }
   if (!S.kingdoms[kn]){ err.textContent='Add a kingdom first.'; return; }
-  const c=clone(A()); c.days={}; c.battles=[]; c.kingdom=kn;
+  // default times (all off), or a copy of the alliance chosen at the top
+  const c = $('newAllianceCopy').checked ? clone(A()) : defaultAlliance(kn); c.days={}; c.battles=[]; c.kingdom=kn;
   S.alliances[n]=c; S.active=n; cardOpen['a:'+n]=true; err.textContent=''; $('newAllianceTag').value='';
   persist(); renderAll();
 };
@@ -1466,6 +1536,7 @@ $('btnAddKingdom').onclick=()=>{
   const kn='#'+m[1];
   if (S.kingdoms[kn]){ err.textContent=kn+' already exists.'; return; }
   S.kingdoms[kn]=defaultKingdom($('newKingdomGen4').checked ? 'old' : 'young');
+  applyKingdomEvents({kingdoms:{x:S.kingdoms[kn]}}, kingdomTemplates());
   optionsV18({kingdoms:{x:S.kingdoms[kn]}});
   cardOpen['k:'+kn]=true; err.textContent=''; $('newKingdomNum').value='';
   persist(); renderAll();
@@ -1540,8 +1611,10 @@ async function loadSharedFile(){
     // keep each person's own on/off choices; everything else comes from the file
     const onOff = {}; for (const c of (S.shared && S.shared.cycle) || []) onOff[c.id] = c.on;
     for (const c of f.shared.cycle) if (onOff[c.id] !== undefined) c.on = onOff[c.id];
-    S.shared = f.shared; S.sharedVersion = f.version; applySharedConfig(S); fixup(); persist(); renderAll();
-    setStatus('Fixed events updated (version ' + f.version + ').', true);
+    S.shared = f.shared; S.sharedVersion = f.version; applySharedConfig(S);
+    const added = applyKingdomEvents(S, f.shared.kingdomEvents);
+    fixup(); persist(); renderAll();
+    setStatus('Fixed events updated (version ' + f.version + ').' + (added ? ' New kingdom events: set their start dates under Kingdoms.' : ''), true);
   } catch(e){}
 }
 </script>

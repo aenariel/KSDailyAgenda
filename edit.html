@@ -66,9 +66,16 @@ a{color:var(--accent)}
   <details class="card" open>
     <summary>Fixed events (all kingdoms)</summary>
     <div class="row" style="margin-bottom:8px"><span class="muted">Cycle start (a Monday)</span><input type="date" id="anchor"><span class="muted" id="anchorDay"></span></div>
-    <div class="muted" style="margin-bottom:6px">"Starts" is the next (or current) run, counted from today; change it to the day you see the event start in the game. "Show on days": e.g. 1,3 (empty = every day). "Last day": mark the last day. "Highlight": stands out in KSCompanion (KvK, Castle Battle).</div>
+    <div class="muted" style="margin-bottom:6px">"Starts" is the next (or current) run, counted from today; change it to the day you see the event start in the game. "Show on days": e.g. 1,3 (empty = every day). "Last day": mark the last day. "Highlight 🌟": a star before the icon, added automatically (and a coloured row in KSCompanion), e.g. KvK, Castle Battle.</div>
     <div class="scroll"><table id="cycleTable"></table></div>
     <button id="addCycle" style="margin-top:8px">+ Add event</button>
+  </details>
+
+  <details class="card">
+    <summary>Kingdom events</summary>
+    <div class="muted" style="margin-bottom:6px">Events every kingdom has, each on its own dates (Fishing Tournament, Desert Trial…). Only the format is published here; the dates are set in each kingdom. When a new version arrives, an event a kingdom lacks is added to it without a date ("set the start date"), and the ones it has take the new length, period and options, keeping their dates, name and icon. Gen 4+: the name and icon used in Gen 4+ kingdoms, if different.</div>
+    <div class="scroll"><table id="kingdomTable"></table></div>
+    <button id="addKingdomEvent" style="margin-top:8px">+ Add event</button>
   </details>
 
   <details class="card">
@@ -164,7 +171,7 @@ function nearest(ev){
 }
 function renderCycle(){
   const tb=$('cycleTable'); tb.innerHTML='';
-  tb.appendChild(th('On','Icon','Event','id','Starts','Days','Every','Day #','max','Starts at','Ends at','Show on days','Last day','Highlight',''));
+  tb.appendChild(th('On','Icon','Event','id','Starts','Days','Every','Day #','max','Starts at','Ends at','Show on days','Last day','Highlight 🌟',''));
   for (const ev of F.shared.cycle){
     const r=document.createElement('tr');
     const dates=document.createElement('span'); dates.className='muted';
@@ -191,6 +198,35 @@ function renderCycle(){
       td(btn('×', ()=>{ if(!confirm('Remove '+ev.name+'?')) return; F.shared.cycle=F.shared.cycle.filter(x=>x!==ev); log('removed '+ev.id); changed(); renderCycle(); renderLegions(); }, 'danger icon')),
     );
     upd(); tb.appendChild(r);
+  }
+}
+// ---- kingdom events (format only; dates are each kingdom's) ----
+function renderKingdomEvents(){
+  const tb=$('kingdomTable'); tb.innerHTML='';
+  tb.appendChild(th('Icon','Event','id','Days','Every','Day #','max','Starts at','Ends at','Show on days','Last day','Highlight 🌟','Gen 4+ icon','Gen 4+ name',''));
+  F.shared.kingdomEvents = F.shared.kingdomEvents || [];
+  for (const ev of F.shared.kingdomEvents){
+    const r=document.createElement('tr');
+    const sel=document.createElement('select'); for (const n of [7,14,28]){ const o=document.createElement('option'); o.value=n; o.textContent=n+' days'; if((ev.every|0)===n) o.selected=true; sel.appendChild(o); }
+    sel.onchange=()=>{ ev.every=+sel.value; log(ev.id+': every '+ev.every+' days'); changed(); };
+    r.append(
+      td(inp('text', ev.emoji, 'emo', v=>ev.emoji=v)),
+      td(inp('text', ev.name, 'nm', v=>ev.name=v)),
+      td(inp('text', ev.id, 'emo', v=>ev.id=v.trim())),
+      td(inp('number', ev.len, '', v=>ev.len=Math.max(1,v|0))),
+      td(sel),
+      td(inp('checkbox', ev.showDay, '', v=>ev.showDay=v)),
+      td(inp('number', ev.maxDay||'', '', v=>ev.maxDay=Math.max(0,v|0))),
+      td(inp('text', ev.startTime||'', 'tm', v=>ev.startTime=v.trim())),
+      td(inp('text', ev.endTime||'', 'tm', v=>ev.endTime=v.trim())),
+      td(inp('text', (ev.days||[]).join(','), 'emo', v=>ev.days=nums(v).filter(x=>x>0))),
+      td(inp('checkbox', ev.lastDay!==false, '', v=>ev.lastDay=v)),
+      td(inp('checkbox', !!ev.highlight, '', v=>ev.highlight=v)),
+      td(inp('text', ev.gen4Emoji||'', 'emo', v=>{ if (v) ev.gen4Emoji=v; else delete ev.gen4Emoji; })),
+      td(inp('text', ev.gen4Name||'', 'nm', v=>{ if (v.trim()) ev.gen4Name=v.trim(); else delete ev.gen4Name; })),
+      td(btn('×', ()=>{ if(!confirm('Remove '+ev.name+' from the published list? Kingdoms that have it keep it as their own event.')) return; F.shared.kingdomEvents=F.shared.kingdomEvents.filter(x=>x!==ev); log('removed kingdom event '+ev.id); changed(); renderKingdomEvents(); }, 'danger icon')),
+    );
+    tb.appendChild(r);
   }
 }
 // ---- one-off events ----
@@ -241,7 +277,7 @@ function renderLegions(){
 }
 function renderAll(){
   $('anchor').value = F.shared.anchor; $('anchorDay').textContent = WD[wday(dnum(F.shared.anchor))];
-  renderCycle(); renderSpecial(); renderTrials(); renderSlots(); renderLegions(); changed();
+  renderCycle(); renderKingdomEvents(); renderSpecial(); renderTrials(); renderSlots(); renderLegions(); changed();
   $('verText').textContent = 'Published version: ' + loadedVersion + (F.updated ? ' (' + F.updated + ')' : '') + ' · next: ' + (loadedVersion + 1);
 }
 
@@ -256,6 +292,7 @@ $('anchor').addEventListener('change', e=>{
 $('slotsEternity').addEventListener('input', e=>{ F.shared.slots.eternity = nums(e.target.value).filter(h=>h>=0&&h<24); changed(); });
 $('slotsBattles').addEventListener('input', e=>{ F.shared.slots.battles = nums(e.target.value).filter(h=>h>=0&&h<24); changed(); });
 $('addCycle').onclick=()=>{ F.shared.cycle.push({id:'ev'+uid().slice(0,4), emoji:'', name:'New event', start:mod(today()-dnum(F.shared.anchor),28), len:1, every:28, on:true, showDay:false, maxDay:0, endTime:'', startTime:'', days:[], lastDay:true, highlight:false}); log('added an event'); changed(); renderCycle(); };
+$('addKingdomEvent').onclick=()=>{ F.shared.kingdomEvents=F.shared.kingdomEvents||[]; F.shared.kingdomEvents.push({id:'k'+uid().slice(0,5), emoji:'', name:'New event', len:3, every:28, showDay:false, maxDay:0, startTime:'', endTime:'', days:[], lastDay:true, highlight:false}); log('added a kingdom event'); changed(); renderKingdomEvents(); };
 $('addSpecial').onclick=()=>{ F.shared.special.push({id:uid(), on:true, showDay:false, emoji:'', name:'New event', from:diso(today()), to:diso(today()+6)}); log('added a one-off event'); changed(); renderSpecial(); };
 $('addTrial').onclick=()=>{ F.shared.trials.push({emoji:'', name:'Room', ratio:'50/20/30', days:[]}); log('added a trial'); changed(); renderTrials(); };
 $('applyRaw').onclick=()=>{

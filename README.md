@@ -27,7 +27,8 @@ Live page: https://aenariel.github.io/KSDailyAgenda/
 
 Read by this page (GitHub version) and by KSCompanion; a higher `version` replaces the old content (each person's on/off ticks of the fixed events are kept).
 
-- `shared.anchor`, `shared.cycle`, `shared.special`: the fixed events. Cycle options: `days` (days of the event to show, empty = all), `lastDay` (mark the last day), `highlight` (stands out in KSCompanion).
+- `shared.anchor`, `shared.cycle`, `shared.special`: the fixed events. Cycle options: `days` (days of the event to show, empty = all), `lastDay` (mark the last day), `highlight` (stands out and gets a 🌟 automatically; don't type the star in the icon).
+- `shared.kingdomEvents`: formats of the kingdom rotating events (Fishing, Desert Trial / Champion's Way, …), edited in `edit.html`. On a new `version`, existing events (same id or name) take the new length, cycle and options and keep their dates, on/off, name and icon; a new event is added to every kingdom without a date and shows nothing until its start date is set under Kingdoms.
 - `shared.trials`: Mystic Trials with ratio and weekdays (0 = Monday). Replaces the page's list.
 - `shared.slots`: possible hours (UTC) of `eternity` (Eternity's Reach) and `battles` (Friday Sanctuary/Fortress).
 - `shared.legions`: per legion event, registration days (`regFrom`–`regTo`) and `battleDay`, counted in days of the event `ev`. Applied to the legion times and to the registration reminders.
