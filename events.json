@@ -1,6 +1,6 @@
 {
- "version": 6,
- "updated": "2026-12-03",
+ "version": 7,
+ "updated": "2026-12-12",
  "note": "Shared by every kingdom. Bump version when editing so open pages and KSCompanion pick it up. cycle options: days = days of the event to show (empty = all), lastDay = mark the last day, highlight = stands out in KSCompanion. trials = Mystic Trials (days: 0 = Monday); slots = possible hours (UTC) of Eternity's Reach and of the Friday Sanctuary/Fortress battles; legions = registration days and battle day of each legion event.",
  "shared": {
   "anchor": "2026-11-09",
@@ -26,7 +26,7 @@
     "emoji": "📦",
     "name": "Merchant Empire",
     "start": 0,
-    "len": 7,
+    "len": 6,
     "every": 28,
     "on": true,
     "showDay": false,
