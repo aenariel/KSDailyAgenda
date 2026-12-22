@@ -310,7 +310,9 @@ const DAYNUM_IDS = ['brawl','sg','kvkprep'];
 const EVENT_DAYS = {vikings:[1,3]};
 const NO_LAST_DAY = ['kvkmatch'];
 const HIGHLIGHT_IDS = ['castle','kvkmatch','kvkprep','kvkbattle'];
-function eventOptions(id){ return {days:(EVENT_DAYS[id]||[]).slice(), lastDay:!NO_LAST_DAY.includes(id), highlight:HIGHLIGHT_IDS.includes(id)}; }
+// main = the week's main event: first line of the message, on top of the day in KSCompanion
+const MAIN_IDS = ['brawl','sg','mobilization','kvkprep'];
+function eventOptions(id){ return {days:(EVENT_DAYS[id]||[]).slice(), lastDay:!NO_LAST_DAY.includes(id), highlight:HIGHLIGHT_IDS.includes(id), main:MAIN_IDS.includes(id)}; }
 function showsOn(ev, dayIdx){ return !(ev.days && ev.days.length) || ev.days.includes(dayIdx); }
 // variant: 'young' = kingdom before Gen 4 (Desert Trial), 'old' = Gen 4+ (Champion's Way)
 function allDefaultEvents(variant){
@@ -366,7 +368,9 @@ function templateFor(t, variant){
 // Gives every kingdom the published kingdom events: an event it has (same id, or same name) takes the new format
 // (length, period, options) and keeps its dates, on/off, name and icon; one it lacks is added without a date
 // ("set the start date"). Gen 4+ kingdoms get the Gen 4+ name and icon. Own events are left alone.
-function applyKingdomEvents(st, templates){
+// A new period keeps the event's current (or next) run where it is and repeats from there.
+// st needs shared.anchor: the starts are counted from it.
+function applyKingdomEvents(st, templates, n = todayUtc()){
   if (!Array.isArray(templates) || !templates.length) return 0;
   let added = 0;
   for (const k of Object.values(st.kingdoms || {})){
@@ -378,6 +382,7 @@ function applyKingdomEvents(st, templates){
       const f = templateFor(t, k.variant);
       if (ev){
         ev.id = t.id;
+        if (f.every !== undefined && (f.every|0) !== (ev.every|0)){ const run = cycleNearest(st.shared, ev, n); if (run) ev.start = startOn(st.shared, run.start, f.every); }
         for (const key of FORMAT_KEYS) if (key !== 'name' && key !== 'emoji' && f[key] !== undefined) ev[key] = f[key];
         // Gen 4+ switch, only while the event still has the published name
         if (t.gen4Name){
@@ -518,6 +523,8 @@ function cycleHit(p, ev, n){
   if (off < len) return {start:n-off, end:n-off+len-1, dayIdx:off+1};
   return null;
 }
+/** Offset from the cycle start for an event with a run on day n that repeats every `every` days. */
+function startOn(p, n, every){ return mod(n - dnum(p.anchor), Math.max(1, every|0)); }
 function cycleNearest(p, ev, n){
   if (!hasStart(ev)) return null;
   const h = cycleHit(p, ev, n); if (h) return h;
@@ -555,7 +562,7 @@ function eventsFor(p, n){
   const list = [];
   for (const ev of p.cycle){ if (!ev.on) continue;
     const h = cycleHit(p, ev, n), t = cycleHit(p, ev, n+1);
-    if (h){ if (showsOn(ev, h.dayIdx)) list.push({key:'c:'+ev.id, emoji:evEmoji(ev), name:ev.name, start:h.start, end:h.end, dayIdx:h.dayIdx, showDay:!!ev.showDay, maxDay:ev.maxDay|0, endTime:ev.endTime||'', startTime:ev.startTime||'', lastDay:ev.lastDay!==false, kind:h.start===n?'starts':'ongoing'}); }
+    if (h){ if (showsOn(ev, h.dayIdx)) list.push({key:'c:'+ev.id, emoji:evEmoji(ev), name:ev.name, start:h.start, end:h.end, dayIdx:h.dayIdx, showDay:!!ev.showDay, maxDay:ev.maxDay|0, endTime:ev.endTime||'', startTime:ev.startTime||'', main:!!ev.main, lastDay:ev.lastDay!==false, kind:h.start===n?'starts':'ongoing'}); }
     else if (t && t.start===n+1 && showsOn(ev, 1)) list.push({key:'c:'+ev.id, emoji:evEmoji(ev), name:ev.name, start:t.start, end:t.end, startTime:ev.startTime||'', kind:'tomorrow'});
   }
   for (const sp of p.special){ if (!sp.on) continue;
@@ -618,9 +625,10 @@ function collectDay(p, n){
   for (const id of (day.presets||[])){ const pr = p.presets.find(q=>q.id===id); if (pr) head.push({text:pr.text, group:pr.groupText||''}); }
   if (day.header && day.header.trim()) head.push({text:day.header.trim(), group:''});
 
+  const main = [];   // the week's main event has its own line, also on its first day
   const today = [];
   const timedLines = [];
-  if (p.opts.startTodayInToday) for (const e of evs) if (e.kind==='starts'){
+  if (p.opts.startTodayInToday) for (const e of evs) if (e.kind==='starts' && !e.main){
     if (e.startTime) timedLines.push({h:hourOf(e.startTime), s:line(e.emoji, evName(e) + ': ' + e.startTime)});
     else today.push(line(e.emoji, evName(e)));
   }
@@ -635,13 +643,14 @@ function collectDay(p, n){
   const endHours = [];   // distinct end hours, in order: first gets **, next ***
   const ongoing = [], ending = [];
   for (const e of evs){
-    if (e.kind==='ongoing' || (e.kind==='starts' && !p.opts.startTodayInToday)){
+    if (e.kind==='ongoing' || (e.kind==='starts' && (e.main || !p.opts.startTodayInToday))){
+      const text = e.main ? item(line(e.emoji, evName(Object.assign({}, e, {showDay:true})))) : line(e.emoji, evName(e));
       const ends = e.end===n && e.start!==n && e.lastDay!==false;
-      if (!ends){ ongoing.push(line(e.emoji, evName(e))); continue; }
+      if (!ends){ (e.main ? main : ongoing).push(text); continue; }
       const t = (e.endTime||'').trim();
-      if (!t){ star = true; ending.push(line(e.emoji, evName(e)) + '*'); continue; }
+      if (!t){ star = true; (e.main ? main : ending).push(text + '*'); continue; }
       let i = endHours.indexOf(t); if (i<0){ endHours.push(t); i = endHours.length-1; }
-      ending.push(line(e.emoji, evName(e)) + '*'.repeat(i+2));
+      (e.main ? main : ending).push(text + '*'.repeat(i+2));
     }
   }
   ongoing.push(...ending);
@@ -666,11 +675,12 @@ function collectDay(p, n){
     if (star) foot.push(p.opts.endsToday || '(* Event ends today.)');
     endHours.forEach((t,i)=>foot.push((p.opts.endsAt || '({stars} Event ends {time}.)').split('{stars}').join('*'.repeat(i+2)).split('{time}').join(t)));
   }
-  return {title:p.title, head, today, ongoing, tom, trials, foot};
+  return {title:p.title, main, head, today, ongoing, tom, trials, foot};
 }
 function buildMessage(p, n){
   const c = collectDay(p, n), blocks = [];
   if (c.title) blocks.push(c.title);
+  if (c.main.length) blocks.push('Main event: ' + c.main.join(', '));
   if (c.head.length) blocks.push(c.head.map(h=>h.text).join('\n\n'));
   if (c.today.length) blocks.push('Today (' + ddm(n) + '):\n' + c.today.join('\n'));
   if (c.ongoing.length) blocks.push('Ongoing:\n' + c.ongoing.join('\n'));
@@ -693,7 +703,8 @@ function buildGroup(p, n){
   if (c.tom.length) out.push('Tomorrow (' + ddm(n+1) + '): ' + c.tom.map(item).join(sep));
   if (c.trials.length) out.push('Trials: ' + c.trials.map(t=>(t.emoji ? t.emoji + ' ' : '') + t.name + ' ' + t.ratio).join(sep));
   if (c.foot.length) out.push(c.foot.join(' '));
-  return (p.opts.groupLead ? '\n' : '') + out.join('\n\n');
+  // the main event takes a single line break, to stay within the 10 the game keeps
+  return (p.opts.groupLead ? '\n' : '') + (c.main.length ? 'Main event: ' + c.main.join(', ') + '\n' : '') + out.join('\n\n');
 }
 // Normal-message count: a line break is 1 (measured in game, 24/11); emoji counted as UTF-16 units (2) to be safe.
 function groupLength(s){ return s.length; }
@@ -707,7 +718,7 @@ function cycleDayInfo(p, n){
 
 // ---------------- state ----------------
 const LS_KEY = 'ks-daily-agenda-v1';
-const SCHEMA = 19;
+const SCHEMA = 20;
 let S = null;   // {schema, alliances:{name:alliance}, kingdoms:{name:kingdom}, active, updatedAt}
 let curDay = todayUtc();
 let outEdited = false;
@@ -769,7 +780,7 @@ function starsV19(st){
 }
 // v15 -> v16: dates seen in game (27/11/2026). K2116: Mystic Divination 27-28/11. K1130: Fishing Tournament 24-26/11.
 // Days are counted from the shared cycle start (Monday 09/11/2026 by default).
-// v17 -> v18: per-event options (days to show, last-day mark, highlight) with their defaults
+// v17 -> v18: per-event options (days to show, last-day mark, highlight) with their defaults; v20 adds main
 function optionsV18(st){
   const lists = [st.shared && st.shared.cycle, ...Object.values(st.kingdoms||{}).map(k=>k.cycle)];
   for (const list of lists) for (const ev of (list||[])){
@@ -777,6 +788,7 @@ function optionsV18(st){
     if (ev.days === undefined) ev.days = d.days;
     if (ev.lastDay === undefined) ev.lastDay = d.lastDay;
     if (ev.highlight === undefined) ev.highlight = d.highlight;
+    if (ev.main === undefined) ev.main = d.main;
   }
   st.schema = SCHEMA;
 }
@@ -1148,19 +1160,27 @@ function renderGeneral(){
 function cycleEditors(ev, onDates){
   const anchor = ()=>dnum(SH().anchor);
   const near = cycleNearest(V(), ev, curDay);
-  const startInp = inp('date', near ? diso(near.start) : '', '', val=>{ if(!val) return; ev.start = mod(dnum(val)-anchor(), Math.max(1,ev.every|0)); onDates(); settingsChanged(); });
+  const startInp = inp('date', near ? diso(near.start) : '', '', val=>{ if(!val) return; ev.start = startOn(SH(), dnum(val), ev.every); onDates(); settingsChanged(); });
   const lenInp = inp('number', ev.len, '', x=>{ev.len=Math.max(1,x|0); onDates(); settingsChanged();});
-  const sel=document.createElement('select'); for(const n of [7,14,28]){ const o=document.createElement('option'); o.value=n; o.textContent=n+' days'; if(ev.every===n) o.selected=true; sel.appendChild(o);}
-  sel.onchange=()=>{ const n0=cycleNearest(V(), ev, curDay); ev.every=+sel.value; if (n0) ev.start=mod(n0.start-anchor(), ev.every); onDates(); settingsChanged(); };
+  // any period in days; it repeats from the date in "Starts" (a real run, not the next one predicted with the old period)
+  const everyInp = inp('number', ev.every, '', ()=>{}); everyInp.min=1; everyInp.max=365; everyInp.title='Repeats every N days from the date in "Starts"';
+  everyInp.onchange=()=>{
+    ev.every = Math.min(365, Math.max(1, everyInp.value|0)); everyInp.value = ev.every;
+    if (startInp.value) ev.start = startOn(SH(), dnum(startInp.value), ev.every);
+    onDates(); settingsChanged();
+  };
   const dayCb = inp('checkbox', ev.showDay, '', x=>{ev.showDay=x; settingsChanged();});
   const maxInp = inp('number', ev.maxDay||'', '', x=>{ev.maxDay=Math.max(0,x|0); settingsChanged();}); maxInp.placeholder='max'; maxInp.style.width='52px';
   const endInp = inp('text', ev.endTime||'', 'emo', x=>{ev.endTime=x.trim(); settingsChanged();}); endInp.placeholder='e.g. 12 UTC'; endInp.style.width='80px'; endInp.title='Hour the last day ends, if not midnight';
   const timeInp = inp('text', ev.startTime||'', 'emo', x=>{ev.startTime=x.trim(); settingsChanged();}); timeInp.placeholder='e.g. 12 UTC'; timeInp.style.width='80px'; timeInp.title='Start hour, for one-day events such as Castle Battle';
   const daysInp = inp('text', (ev.days||[]).join(','), 'emo', x=>{ ev.days = String(x).split(/[ ,;]+/).map(v=>v|0).filter(v=>v>0); settingsChanged(); });
   daysInp.placeholder='all'; daysInp.style.width='62px'; daysInp.title='Days of the event to show, e.g. 1,3 (empty = every day)';
+  const mainCb = inp('checkbox', !!ev.main, '', x=>{ ev.main=x; settingsChanged(); }); mainCb.title="The week's main event: first line of the message";
   const lastCb = inp('checkbox', ev.lastDay!==false, '', x=>{ ev.lastDay=x; settingsChanged(); }); lastCb.title='Mark the last day (ends-today star)';
-  return {startInp, lenInp, sel, dayCb, maxInp, endInp, timeInp, daysInp, lastCb};
+  return {startInp, lenInp, everyInp, dayCb, maxInp, endInp, timeInp, daysInp, lastCb, mainCb};
 }
+// "03/01–05/01, then 31/01": the next run shows at once whether the period is right
+function runDates(run, ev){ return ddm(run.start)+'–'+ddm(run.end)+', then '+ddm(run.start+Math.max(1,ev.every|0)); }
 const editingFixed = new Set();
 function renderFixed(){
   const box=$('fixedList'); box.innerHTML='';
@@ -1170,7 +1190,7 @@ function renderFixed(){
     const top=document.createElement('div'); top.className='fixrow';
     const name=document.createElement('span'); name.className='grow'; const em=evEmoji(ev); name.textContent=(em?em+' ':'')+ev.name+(ev.showDay?'  (day #)':'');
     const dates=document.createElement('div'); dates.className='muted';
-    const upd=()=>{ const n=cycleNearest(V(), ev, curDay); dates.textContent=ddm(n.start)+'–'+ddm(n.end)+' · every '+ev.every+' days'; };
+    const upd=()=>{ const n=cycleNearest(V(), ev, curDay); dates.textContent=runDates(n, ev)+' · every '+ev.every+' days'; };
     upd();
     const editing = editingFixed.has(ev.id);
     const eb = btn(editing ? 'Done' : 'Edit', ()=>{ if(editing) editingFixed.delete(ev.id); else editingFixed.add(ev.id); renderFixed(); });
@@ -1183,8 +1203,8 @@ function renderFixed(){
       const lab=t=>{ const l=document.createElement('span'); l.className='muted'; l.textContent=t; return l; };
       ed.append(lab('Icon'), inp('text', ev.emoji, 'emo', x=>{ev.emoji=x; settingsChanged();}),
         lab('Name'), inp('text', ev.name, 'nm', x=>{ev.name=x; settingsChanged();}),
-        lab('Starts'), e.startInp, lab('Days'), e.lenInp, lab('Every'), e.sel, lab('Day #'), e.dayCb, e.maxInp, lab('Starts at'), e.timeInp, lab('Ends at'), e.endInp,
-        lab('Show on days'), e.daysInp, lab('Last day'), e.lastCb);
+        lab('Starts'), e.startInp, lab('Days'), e.lenInp, lab('Every'), e.everyInp, lab('Day #'), e.dayCb, e.maxInp, lab('Starts at'), e.timeInp, lab('Ends at'), e.endInp,
+        lab('Show on days'), e.daysInp, lab('Last day'), e.lastCb, lab('Main'), e.mainCb);
       ed.querySelectorAll('input.emo').forEach(x=>x.style.width='62px');
       wrap.appendChild(ed);
     }
@@ -1197,14 +1217,14 @@ function cycleTable(tb, k){
   for (const ev of k.cycle.slice().sort((x,y)=>orderOf(x.id)-orderOf(y.id))){
     const r=document.createElement('tr');
     const dates=document.createElement('span'); dates.className='muted';
-    const upd=()=>{ const n=cycleNearest(V(), ev, curDay); dates.textContent = n ? ddm(n.start)+'–'+ddm(n.end) : '⚠ set the start date'; dates.className = n ? 'muted' : 'err'; };
+    const upd=()=>{ const n=cycleNearest(V(), ev, curDay); dates.textContent = n ? runDates(n, ev) : '⚠ set the start date'; dates.className = n ? 'muted' : 'err'; };
     upd();
     const e = cycleEditors(ev, upd);
     r.append(
       td(inp('checkbox', ev.on, '', x=>{ev.on=x; settingsChanged();})),
       td(inp('text', ev.emoji, 'emo', x=>{ev.emoji=x; settingsChanged();})),
       td(inp('text', ev.name, 'nm', x=>{ev.name=x; settingsChanged();})),
-      td(e.startInp), td(e.lenInp), td(e.sel), td(dates), td(e.dayCb, e.maxInp), td(e.timeInp), td(e.endInp), td(e.daysInp), td(e.lastCb),
+      td(e.startInp), td(e.lenInp), td(e.everyInp), td(dates), td(e.dayCb, e.maxInp), td(e.timeInp), td(e.endInp), td(e.daysInp), td(e.lastCb),
       td(btn('×', ()=>{ k.cycle=k.cycle.filter(x=>x!==ev); settingsChanged(); renderKingdoms(); renderAlliances(); renderNotes(); }, 'danger icon'))
     );
     tb.appendChild(r);
@@ -1518,7 +1538,7 @@ $('allianceSel').onchange=e=>{ S.active=e.target.value; persist(); renderAll(); 
 function kingdomTemplates(){ const t = SH().kingdomEvents; return Array.isArray(t) && t.length ? t : defaultKingdomEvents(); }
 function setGeneration(k, old){
   k.variant = old ? 'old' : 'young';
-  applyKingdomEvents({kingdoms:{x:k}}, kingdomTemplates());
+  applyKingdomEvents({shared:SH(), kingdoms:{x:k}}, kingdomTemplates());
 }
 $('btnAddAlliance').onclick=()=>{
   const n=$('newAllianceTag').value.trim(), kn=$('newAllianceKingdom').value, err=$('newAllianceErr');
@@ -1536,7 +1556,7 @@ $('btnAddKingdom').onclick=()=>{
   const kn='#'+m[1];
   if (S.kingdoms[kn]){ err.textContent=kn+' already exists.'; return; }
   S.kingdoms[kn]=defaultKingdom($('newKingdomGen4').checked ? 'old' : 'young');
-  applyKingdomEvents({kingdoms:{x:S.kingdoms[kn]}}, kingdomTemplates());
+  applyKingdomEvents({shared:SH(), kingdoms:{x:S.kingdoms[kn]}}, kingdomTemplates());
   optionsV18({kingdoms:{x:S.kingdoms[kn]}});
   cardOpen['k:'+kn]=true; err.textContent=''; $('newKingdomNum').value='';
   persist(); renderAll();

@@ -2,6 +2,13 @@
 
 Batch history (newest first). Current state and rules live in the project status doc.
 
+## 2026-12-22 — main event, free periods, events.json v9
+- `main` per event (SCHEMA 20): "Main event: …" right after the title and first in the group message; removed from the other lists.
+- "Every" takes any number of days (agenda and edit.html), counted from the date in "Starts"; dates also show the next run.
+- Changing a published kingdom event's period keeps the current or next run (it used to jump: start mod the new period).
+- Finder's Fortune: base run 06/12 (likely, not confirmed), every 28 → next 03/01. The old editor had kept a wrong predicted run (20/12).
+- Core checks in Node, layout check of both pages, saved-state upgrade from schema 19.
+
 ## 2026-12-03 — automatic star, kingdom event templates, Viking Vengeance defaults
 - `highlight` adds 🌟 automatically (agenda and app); stars typed in icons are stripped by a migration (SCHEMA 19).
   Alliance Brawl highlight off; Castle Battle and KvK on.
