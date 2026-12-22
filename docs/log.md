@@ -2,6 +2,10 @@
 
 Batch history (newest first). Current state and rules live in the project status doc.
 
+## 2026-12-22 — short names, "Mobilization week (day #2)", events.json v10
+- `short` per event (SCHEMA 21), editable in the agenda and edit.html; empty = full name. Used in the main event's line and in the whole group message.
+- The main event's line is now "[icon] [short name] week (day #N)" instead of "Main event: …".
+
 ## 2026-12-22 — main event, free periods, events.json v9
 - `main` per event (SCHEMA 20): "Main event: …" right after the title and first in the group message; removed from the other lists.
 - "Every" takes any number of days (agenda and edit.html), counted from the date in "Starts"; dates also show the next run.

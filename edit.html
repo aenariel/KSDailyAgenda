@@ -66,7 +66,7 @@ a{color:var(--accent)}
   <details class="card" open>
     <summary>Fixed events (all kingdoms)</summary>
     <div class="row" style="margin-bottom:8px"><span class="muted">Cycle start (a Monday)</span><input type="date" id="anchor"><span class="muted" id="anchorDay"></span></div>
-    <div class="muted" style="margin-bottom:6px">"Starts" is the next (or current) run, counted from today; change it to the day you see the event start in the game. "Every" is any number of days, counted from the date in "Starts": put a date you saw first, then the period. "Main": the week's main event, first line of the message. "Show on days": e.g. 1,3 (empty = every day). "Last day": mark the last day. "Highlight 🌟": a star before the icon, added automatically (and a coloured row in KSCompanion), e.g. KvK, Castle Battle.</div>
+    <div class="muted" style="margin-bottom:6px">"Starts" is the next (or current) run, counted from today; change it to the day you see the event start in the game. "Every" is any number of days, counted from the date in "Starts": put a date you saw first, then the period. "Main": the week's main event, first line of the message. "Short name": used in that line and in the group message (empty = the full name). "Show on days": e.g. 1,3 (empty = every day). "Last day": mark the last day. "Highlight 🌟": a star before the icon, added automatically (and a coloured row in KSCompanion), e.g. KvK, Castle Battle.</div>
     <div class="scroll"><table id="cycleTable"></table></div>
     <button id="addCycle" style="margin-top:8px">+ Add event</button>
   </details>
@@ -174,7 +174,7 @@ function nearest(ev){
 }
 function renderCycle(){
   const tb=$('cycleTable'); tb.innerHTML='';
-  tb.appendChild(th('On','Icon','Event','id','Starts','Days','Every','Day #','max','Starts at','Ends at','Show on days','Last day','Highlight 🌟','Main',''));
+  tb.appendChild(th('On','Icon','Event','Short name','id','Starts','Days','Every','Day #','max','Starts at','Ends at','Show on days','Last day','Highlight 🌟','Main',''));
   for (const ev of F.shared.cycle){
     const r=document.createElement('tr');
     const dates=document.createElement('span'); dates.className='muted';
@@ -185,6 +185,7 @@ function renderCycle(){
       td(inp('checkbox', ev.on, '', v=>ev.on=v)),
       td(inp('text', ev.emoji, 'emo', v=>ev.emoji=v)),
       td(inp('text', ev.name, 'nm', v=>ev.name=v)),
+      td(inp('text', ev.short||'', 'nm', v=>ev.short=v.trim())),
       td(inp('text', ev.id, 'emo', v=>ev.id=v.trim())),
       td(start, dates),
       td(inp('number', ev.len, '', v=>{ ev.len=Math.max(1,v|0); upd(); })),
@@ -205,7 +206,7 @@ function renderCycle(){
 // ---- kingdom events (format only; dates are each kingdom's) ----
 function renderKingdomEvents(){
   const tb=$('kingdomTable'); tb.innerHTML='';
-  tb.appendChild(th('Icon','Event','id','Days','Every','Day #','max','Starts at','Ends at','Show on days','Last day','Highlight 🌟','Gen 4+ icon','Gen 4+ name',''));
+  tb.appendChild(th('Icon','Event','Short name','id','Days','Every','Day #','max','Starts at','Ends at','Show on days','Last day','Highlight 🌟','Gen 4+ icon','Gen 4+ name',''));
   F.shared.kingdomEvents = F.shared.kingdomEvents || [];
   for (const ev of F.shared.kingdomEvents){
     const r=document.createElement('tr');
@@ -213,6 +214,7 @@ function renderKingdomEvents(){
     r.append(
       td(inp('text', ev.emoji, 'emo', v=>ev.emoji=v)),
       td(inp('text', ev.name, 'nm', v=>ev.name=v)),
+      td(inp('text', ev.short||'', 'nm', v=>ev.short=v.trim())),
       td(inp('text', ev.id, 'emo', v=>ev.id=v.trim())),
       td(inp('number', ev.len, '', v=>ev.len=Math.max(1,v|0))),
       td(every),
