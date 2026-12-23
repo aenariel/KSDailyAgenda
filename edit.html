@@ -99,6 +99,10 @@ a{color:var(--accent)}
     <div class="sub">Legion events</div>
     <div class="muted" style="margin-bottom:6px">Days of the event week: registration from–to (KSCompanion asks which legion then) and the battle day.</div>
     <div class="scroll"><table id="legionTable"></table></div>
+    <div class="sub">Votes and registrations that close</div>
+    <div class="muted" style="margin-bottom:6px">KSCompanion reminds each character before they close. Day of the event (1 = its first day) and UTC hour; 24 UTC = the end of that day. The text follows the event's name: "Swordland: voting ends".</div>
+    <div class="scroll"><table id="deadlineTable"></table></div>
+    <button id="addDeadline" style="margin-top:8px">+ Add</button>
   </details>
 
   <details class="card" open>
@@ -198,7 +202,7 @@ function renderCycle(){
       td(inp('checkbox', ev.lastDay!==false, '', v=>ev.lastDay=v)),
       td(inp('checkbox', !!ev.highlight, '', v=>ev.highlight=v)),
       td(inp('checkbox', !!ev.main, '', v=>ev.main=v)),
-      td(btn('×', ()=>{ if(!confirm('Remove '+ev.name+'?')) return; F.shared.cycle=F.shared.cycle.filter(x=>x!==ev); log('removed '+ev.id); changed(); renderCycle(); renderLegions(); }, 'danger icon')),
+      td(btn('×', ()=>{ if(!confirm('Remove '+ev.name+'?')) return; F.shared.cycle=F.shared.cycle.filter(x=>x!==ev); log('removed '+ev.id); changed(); renderCycle(); renderLegions(); renderDeadlines(); }, 'danger icon')),
     );
     upd(); tb.appendChild(r);
   }
@@ -264,23 +268,39 @@ function renderSlots(){
   $('slotsEternity').value = (F.shared.slots.eternity||[]).join(', ');
   $('slotsBattles').value = (F.shared.slots.battles||[]).join(', ');
 }
+// Fixed event an item belongs to (item.ev)
+function eventSelect(item){
+  const sel=document.createElement('select');
+  for (const ev of F.shared.cycle){ const o=document.createElement('option'); o.value=ev.id; o.textContent=ev.name+' ('+ev.id+')'; if(ev.id===item.ev) o.selected=true; sel.appendChild(o); }
+  sel.onchange=()=>{ item.ev=sel.value; changed(); };
+  return sel;
+}
+function renderDeadlines(){
+  const tb=$('deadlineTable'); tb.innerHTML='';
+  tb.appendChild(th('Event','Text','Day','Closes at',''));
+  F.shared.deadlines = F.shared.deadlines || [];
+  for (const D of F.shared.deadlines){
+    const r=document.createElement('tr');
+    r.append(td(eventSelect(D)), td(inp('text', D.label, 'nm', v=>D.label=v.trim())), td(inp('number', D.day, '', v=>D.day=Math.max(1,v|0))),
+      td(inp('text', D.time, 'tm', v=>D.time=v.trim())),
+      td(btn('×', ()=>{ if(!confirm('Remove this deadline?')) return; F.shared.deadlines=F.shared.deadlines.filter(x=>x!==D); log('removed deadline '+D.id); changed(); renderDeadlines(); }, 'danger icon')));
+    tb.appendChild(r);
+  }
+}
 function renderLegions(){
   const tb=$('legionTable'); tb.innerHTML='';
   tb.appendChild(th('Group','Event','Registration from','to','Battle day'));
   F.shared.legions = F.shared.legions || [];
   for (const L of F.shared.legions){
     const r=document.createElement('tr');
-    const sel=document.createElement('select');
-    for (const ev of F.shared.cycle){ const o=document.createElement('option'); o.value=ev.id; o.textContent=ev.name+' ('+ev.id+')'; if(ev.id===L.ev) o.selected=true; sel.appendChild(o); }
-    sel.onchange=()=>{ L.ev=sel.value; changed(); };
-    r.append(td(document.createTextNode(L.group)), td(sel),
+    r.append(td(document.createTextNode(L.group)), td(eventSelect(L)),
       td(inp('number', L.regFrom, '', v=>L.regFrom=Math.max(1,v|0))), td(inp('number', L.regTo, '', v=>L.regTo=Math.max(1,v|0))), td(inp('number', L.battleDay, '', v=>L.battleDay=Math.max(1,v|0))));
     tb.appendChild(r);
   }
 }
 function renderAll(){
   $('anchor').value = F.shared.anchor; $('anchorDay').textContent = WD[wday(dnum(F.shared.anchor))];
-  renderCycle(); renderKingdomEvents(); renderSpecial(); renderTrials(); renderSlots(); renderLegions(); changed();
+  renderCycle(); renderKingdomEvents(); renderSpecial(); renderTrials(); renderSlots(); renderLegions(); renderDeadlines(); changed();
   $('verText').textContent = 'Published version: ' + loadedVersion + (F.updated ? ' (' + F.updated + ')' : '') + ' · next: ' + (loadedVersion + 1);
 }
 
@@ -296,6 +316,7 @@ $('slotsEternity').addEventListener('input', e=>{ F.shared.slots.eternity = nums
 $('slotsBattles').addEventListener('input', e=>{ F.shared.slots.battles = nums(e.target.value).filter(h=>h>=0&&h<24); changed(); });
 $('addCycle').onclick=()=>{ F.shared.cycle.push({id:'ev'+uid().slice(0,4), emoji:'', name:'New event', start:mod(today()-dnum(F.shared.anchor),28), len:1, every:28, on:true, showDay:false, maxDay:0, endTime:'', startTime:'', days:[], lastDay:true, highlight:false, main:false}); log('added an event'); changed(); renderCycle(); };
 $('addKingdomEvent').onclick=()=>{ F.shared.kingdomEvents=F.shared.kingdomEvents||[]; F.shared.kingdomEvents.push({id:'k'+uid().slice(0,5), emoji:'', name:'New event', len:3, every:28, showDay:false, maxDay:0, startTime:'', endTime:'', days:[], lastDay:true, highlight:false}); log('added a kingdom event'); changed(); renderKingdomEvents(); };
+$('addDeadline').onclick=()=>{ F.shared.deadlines.push({id:'d'+uid().slice(0,5), ev:F.shared.cycle[0].id, label:'registration ends', day:1, time:'24 UTC'}); log('added a deadline'); changed(); renderDeadlines(); };
 $('addSpecial').onclick=()=>{ F.shared.special.push({id:uid(), on:true, showDay:false, emoji:'', name:'New event', from:diso(today()), to:diso(today()+6)}); log('added a one-off event'); changed(); renderSpecial(); };
 $('addTrial').onclick=()=>{ F.shared.trials.push({emoji:'', name:'Room', ratio:'50/20/30', days:[]}); log('added a trial'); changed(); renderTrials(); };
 $('applyRaw').onclick=()=>{

@@ -1,7 +1,7 @@
 {
- "version": 11,
- "updated": "2026-12-22",
- "note": "Shared by every kingdom. Bump version when editing so open pages and KSCompanion pick it up. cycle options: days = days of the event to show (empty = all), lastDay = mark the last day, highlight = stands out in KSCompanion, main = the week's main event, short = short name. trials = Mystic Trials (days: 0 = Monday); slots = possible hours (UTC) of Eternity's Reach and of the Friday Sanctuary/Fortress battles; legions = registration days and battle day of each legion event.",
+ "version": 12,
+ "updated": "2026-12-23",
+ "note": "Shared by every kingdom. Bump version when editing so open pages and KSCompanion pick it up. cycle options: days = days of the event to show (empty = all), lastDay = mark the last day, highlight = stands out in KSCompanion, main = the week's main event, short = short name. trials = Mystic Trials (days: 0 = Monday); slots = possible hours (UTC) of Eternity's Reach and of the Friday Sanctuary/Fortress battles; legions = registration days and battle day of each legion event; deadlines = votes and registrations that close on a day of an event at an hour (24 UTC = end of the day).",
  "shared": {
   "anchor": "2026-11-09",
   "cycle": [
@@ -548,6 +548,43 @@
     "regFrom": 3,
     "regTo": 4,
     "battleDay": 6
+   }
+  ],
+  "deadlines": [
+   {
+    "id": "swordland-vote",
+    "ev": "swordland",
+    "label": "voting ends",
+    "day": 2,
+    "time": "24 UTC"
+   },
+   {
+    "id": "triclash-vote",
+    "ev": "triclash",
+    "label": "voting ends",
+    "day": 2,
+    "time": "24 UTC"
+   },
+   {
+    "id": "championship-reg",
+    "ev": "championship",
+    "label": "registration ends",
+    "day": 2,
+    "time": "23 UTC"
+   },
+   {
+    "id": "swordland-reg",
+    "ev": "swordland",
+    "label": "registration ends",
+    "day": 4,
+    "time": "24 UTC"
+   },
+   {
+    "id": "triclash-reg",
+    "ev": "triclash",
+    "label": "registration ends",
+    "day": 4,
+    "time": "24 UTC"
    }
   ],
   "kingdomEvents": [

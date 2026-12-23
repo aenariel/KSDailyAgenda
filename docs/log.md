@@ -2,6 +2,10 @@
 
 Batch history (newest first). Current state and rules live in the project status doc.
 
+## 2026-12-23 — deadlines in events.json v12
+- `shared.deadlines` (event, text, day, UTC hour; 24 UTC = end of the day), editable in edit.html. Used by KSCompanion only.
+- Seen in game (#2116): votes close at the end of day 2, Championship registration on day 2 at 23 UTC, Tri-Alliance legions at the end of day 4. Swordland legions: same hour assumed.
+
 ## 2026-12-22 — short names, "Mobilization week (day #2)", events.json v10
 - `short` per event (SCHEMA 21), editable in the agenda and edit.html; empty = full name. Used in the main event's line and in the whole group message.
 - The main event's line is now "[icon] [short name] week (day #N)" instead of "Main event: …".
