@@ -7,6 +7,7 @@ Batch history (newest first). Current state and rules live in the project status
 - No Bear Traps or alliance hours: times tied to an event show only the event's name; typed "extra lines" with a UTC hour are left out.
 - Swordland and Tri-Alliance show on their battle day (`shared.legions`) even if the alliance has no times set; Fridays show "Sanctuary & Fortress battles".
 - Normal and kingdom messages no longer start with an empty line (option removed); the line break saved puts an empty line after the week's main event.
+- Legions without an hour (all rows of the event empty) are one line with the event's name under "Today", as already under "Tomorrow".
 - Checked over 56 days: the Group info message is unchanged; both short messages stay within 10 line breaks.
 
 ## 2026-12-23 — deadlines in events.json v12

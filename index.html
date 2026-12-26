@@ -630,6 +630,12 @@ function groupedTimed(list, nameOf = g=>g){
     return {h:o.h, s:line(o.t.emoji, nameOf(o.g) + (ts ? ' (' + ts + (utc ? ' UTC' : '') + ')' : ''))};
   });
 }
+// Event times (legions) with no hour in any of their rows: one line with the event's name instead of one per legion
+function noHourGroups(list){
+  const by = new Map();
+  for (const t of list) if ((t.group||'').trim() && t.rule.type==='event') by.set(t.group, (by.get(t.group)||[]).concat(t));
+  return new Set([...by].filter(([g, ts])=>ts.length > 1 && ts.every(t=>!String(t.time||'').trim())).map(([g])=>g));
+}
 // Kingdom message: events known only through alliance times (Swordland and Tri-Alliance battle days, Viking Vengeance…)
 // by event name, without hours. Times not tied to an event (Bear Traps) are left out; so are events already listed.
 function kingdomBattles(p, n, evs, excl, short){
@@ -667,7 +673,9 @@ function collectDay(p, n, short, kingdom){
   }
   if (kingdom) timedLines.push(...kingdomBattles(p, n, evs, excl, short));
   else {
-    for (const t of timedFor(p, n)) if (!excl.has('t:'+t.id)) timedLines.push({h:hourOf(t.time), s:line(t.emoji, t.label + (t.time ? ': ' + t.time : ''))});
+    const timed = timedFor(p, n).filter(t=>!excl.has('t:'+t.id)), noHour = noHourGroups(timed);
+    for (const t of timed) if (!noHour.has(t.group)) timedLines.push({h:hourOf(t.time), s:line(t.emoji, t.label + (t.time ? ': ' + t.time : ''))});
+    timedLines.push(...groupedTimed(timed.filter(t=>noHour.has(t.group)), groupName));
     timedLines.push(...battleLines(p, n));
     if (isBattleDay(n) && !battlesFor(p, n).length) timedLines.push({h:9998, s:line(BATTLE.S.emoji, BATTLE_TBD)});
   }
