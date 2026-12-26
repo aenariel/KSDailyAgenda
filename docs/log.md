@@ -2,6 +2,13 @@
 
 Batch history (newest first). Current state and rules live in the project status doc.
 
+## 2026-12-26 — kingdom message
+- Third message, "Kingdom message": same format and limits as the normal message, for the whole kingdom.
+- No Bear Traps or alliance hours: times tied to an event show only the event's name; typed "extra lines" with a UTC hour are left out.
+- Swordland and Tri-Alliance show on their battle day (`shared.legions`) even if the alliance has no times set; Fridays show "Sanctuary & Fortress battles".
+- Normal and kingdom messages no longer start with an empty line (option removed); the line break saved puts an empty line after the week's main event.
+- Checked over 56 days: the Group info message is unchanged; both short messages stay within 10 line breaks.
+
 ## 2026-12-23 — deadlines in events.json v12
 - `shared.deadlines` (event, text, day, UTC hour; 24 UTC = end of the day), editable in edit.html. Used by KSCompanion only.
 - Seen in game (#2116): votes close at the end of day 2, Championship registration on day 2 at 23 UTC, Tri-Alliance legions at the end of day 4. Swordland legions: same hour assumed.

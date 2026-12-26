@@ -155,6 +155,18 @@ a{color:var(--accent)}
     <div id="gCount" class="muted"></div>
   </div>
 
+  <div class="card">
+    <div class="cardhead">
+      <h2 class="grow">Kingdom message</h2>
+      <span class="status" id="kEditedFlag"></span>
+      <button id="kResetOut" style="display:none">Undo my edits</button>
+      <button id="kCopyBtn" class="primary">Copy</button>
+    </div>
+    <div class="muted" style="margin-bottom:6px">For the whole kingdom: events only, without Bear Traps or your alliance's hours.</div>
+    <textarea id="kOut" class="out" spellcheck="false" style="min-height:180px;white-space:pre-wrap"></textarea>
+    <div id="kCount" class="muted"></div>
+  </div>
+
   <details class="card" data-key="day" open>
     <summary>For this day</summary>
 
@@ -200,10 +212,9 @@ a{color:var(--accent)}
     <div class="row" style="margin-top:6px"><label class="lbl">Ends today</label><input type="text" id="setEndsToday" class="grow"></div>
     <div class="row" style="margin-top:6px"><label class="lbl">Ends at</label><input type="text" id="setEndsAt" class="grow"></div>
     <div class="muted">"Ends at" is used for events that end at a set hour: {stars} becomes **, *** … and {time} the hour, e.g. 12 UTC.</div>
-    <div class="sub">Normal message</div>
+    <div class="sub">Normal and kingdom messages</div>
     <div class="row"><label class="lbl">Limit</label><input type="number" id="setGLimit" style="width:90px"><span class="muted">characters (line break = 1; emoji counted as 2 to be safe)</span></div>
     <div class="row" style="margin-top:8px"><label class="lbl">Breaks</label><input type="number" id="setGBreaks" style="width:90px"><span class="muted">line breaks the game keeps (more are removed)</span></div>
-    <label class="row" style="margin-top:8px"><input type="checkbox" id="optGLead"> Start the normal message with an empty line</label>
   </details>
 
   <details class="card" data-key="notes">
@@ -298,7 +309,8 @@ const BATTLE = {S:{label:'Sanctuary', plural:'Sanctuaries', count:12, emoji:'�
 // Sanctuary/Fortress battles are on Fridays. At sign-up officers vote 3 slots; the most-voted slot of the registered
 // alliances sets each structure's start time, so only these hours are possible.
 const BATTLE_SLOTS = [3, 9, 13, 14, 17];
-const BATTLE_TBD = 'Sanctuary & Fortress battles: time TBD';
+const BATTLE_NAME = 'Sanctuary & Fortress battles';
+const BATTLE_TBD = BATTLE_NAME + ': time TBD';
 function isBattleDay(n){ return wday(n) === 4; }
 
 // Events that run on the same dates in every kingdom (after its first KvK). Everything else is per kingdom.
@@ -437,7 +449,7 @@ const MOB_GROUP = '💡 Alliance Mobilization: take only tasks you can finish, s
 function defaultGlobal(){
   return {
     title:'📋 Daily Agenda 📋',
-    opts:{leadNewline:true, charLimit:500, startTodayInToday:true, timedTomorrow:true, trials:true, footer:true, groupLimit:512, groupBreaks:10, groupLead:true, endsToday:'(* Event ends today.)', endsAt:'({stars} Event ends {time}.)'},
+    opts:{leadNewline:true, charLimit:500, startTodayInToday:true, timedTomorrow:true, trials:true, footer:true, groupLimit:512, groupBreaks:10, endsToday:'(* Event ends today.)', endsAt:'({stars} Event ends {time}.)'},
     notes:[
       {id:uid(),on:true,text:'🏰 Save up for KvK: Matchmaking starts Saturday.',rule:{type:'event',ev:'mobilization',from:1,to:5}},
       {id:uid(),on:true,text:'🏰 Save up for KvK: Matchmaking starts today.',rule:{type:'event',ev:'kvkmatch',from:1,to:1}},
@@ -509,7 +521,7 @@ function orderOf(id){ const i = ORDER.indexOf(id); return i<0 ? 999 : i; }
 function makeView(a, k, g, sh){
   g = g || defaultGlobal(); sh = sh || defaultShared();
   const cycle = sh.cycle.concat(k.cycle).sort((x,y)=>orderOf(x.id)-orderOf(y.id));
-  return Object.assign({}, a, {title:g.title, opts:g.opts, notes:g.notes, presets:g.presets, trials:g.trials, anchor:sh.anchor, cycle, special:sh.special.concat(k.special)});
+  return Object.assign({}, a, {title:g.title, opts:g.opts, notes:g.notes, presets:g.presets, trials:g.trials, anchor:sh.anchor, cycle, special:sh.special.concat(k.special), legions:sh.legions||DEFAULT_LEGIONS});
 }
 
 // The highlight is shown as a star before the icon (KvK, Castle Battle)
@@ -618,15 +630,29 @@ function groupedTimed(list, nameOf = g=>g){
     return {h:o.h, s:line(o.t.emoji, nameOf(o.g) + (ts ? ' (' + ts + (utc ? ' UTC' : '') + ')' : ''))};
   });
 }
+// Kingdom message: events known only through alliance times (Swordland and Tri-Alliance battle days, Viking Vengeance…)
+// by event name, without hours. Times not tied to an event (Bear Traps) are left out; so are events already listed.
+function kingdomBattles(p, n, evs, excl, short){
+  const timed = timedFor(p, n).filter(t=>t.rule.type==='event');
+  const ids = new Set(timed.filter(t=>!excl.has('t:'+t.id)).map(t=>t.rule.ev));
+  for (const L of p.legions)   // the battle is the same day for every alliance, even if this one has no times set
+    if (!timed.some(t=>t.rule.ev===L.ev) && ruleHits(p, {type:'event', ev:L.ev, from:L.battleDay, to:L.battleDay}, n)) ids.add(L.ev);
+  const out = p.cycle.filter(c=>ids.has(c.id) && !excl.has('c:'+c.id) && !evs.some(e=>e.key==='c:'+c.id))
+    .map(c=>({h:9997, s:line(evEmoji(c), short ? shortName(c) : c.name)}));
+  if (isBattleDay(n)) out.push({h:9998, s:line(BATTLE.S.emoji, BATTLE_NAME)});
+  return out;
+}
 function msgLength(s){ return Array.from(s).length; }
 
 // Collect the day's content once; buildMessage (all members) and buildGroup (group chat) format it differently.
-// short: event names in their short form (group message)
-function collectDay(p, n, short){
+// short: event names in their short form (group and kingdom messages)
+// kingdom: for the whole kingdom, so no alliance times (only the events they belong to) and no typed lines with an hour
+function collectDay(p, n, short, kingdom){
   const day = p.days[diso(n)] || {};
   const excl = new Set(day.excluded || []);
   const evs = eventsFor(p, n).filter(e=>!excl.has(e.key)).map(e=>short ? Object.assign({}, e, {name:shortName(e)}) : e);
   const groupName = g=>{ const ev = short && p.cycle.find(c=>c.name===g); return ev ? shortName(ev) : g; };
+  const extra = s=>extraLines(s).filter(x=>!kingdom || lineHour(x)===9999);
   const head = [];
   for (const x of notesFor(p, n)) if (!excl.has('n:'+x.id)) head.push({text:x.text, group:x.groupText||''});
   for (const id of (day.presets||[])){ const pr = p.presets.find(q=>q.id===id); if (pr) head.push({text:pr.text, group:pr.groupText||''}); }
@@ -639,10 +665,13 @@ function collectDay(p, n, short){
     if (e.startTime) timedLines.push({h:hourOf(e.startTime), s:line(e.emoji, evName(e) + ': ' + e.startTime)});
     else today.push(line(e.emoji, evName(e)));
   }
-  for (const t of timedFor(p, n)) if (!excl.has('t:'+t.id)) timedLines.push({h:hourOf(t.time), s:line(t.emoji, t.label + (t.time ? ': ' + t.time : ''))});
-  timedLines.push(...battleLines(p, n));
-  if (isBattleDay(n) && !battlesFor(p, n).length) timedLines.push({h:9998, s:line(BATTLE.S.emoji, BATTLE_TBD)});
-  for (const s of extraLines(day.today)) timedLines.push({h:lineHour(s), s});
+  if (kingdom) timedLines.push(...kingdomBattles(p, n, evs, excl, short));
+  else {
+    for (const t of timedFor(p, n)) if (!excl.has('t:'+t.id)) timedLines.push({h:hourOf(t.time), s:line(t.emoji, t.label + (t.time ? ': ' + t.time : ''))});
+    timedLines.push(...battleLines(p, n));
+    if (isBattleDay(n) && !battlesFor(p, n).length) timedLines.push({h:9998, s:line(BATTLE.S.emoji, BATTLE_TBD)});
+  }
+  for (const s of extra(day.today)) timedLines.push({h:lineHour(s), s});
   timedLines.sort((a,b)=>a.h-b.h);
   today.push(...timedLines.map(x=>x.s));
 
@@ -661,7 +690,7 @@ function collectDay(p, n, short){
     }
   }
   ongoing.push(...ending);
-  ongoing.push(...extraLines(day.ongoing));
+  ongoing.push(...extra(day.ongoing));
 
   const tom = [];
   const tomTimed = [];
@@ -669,12 +698,15 @@ function collectDay(p, n, short){
     if (e.startTime) tomTimed.push({h:hourOf(e.startTime), s:line(e.emoji, e.name + ' (' + e.startTime + ')')});
     else tom.push(line(e.emoji, e.name));
   }
-  if (p.opts.timedTomorrow) tomTimed.push(...groupedTimed(timedFor(p, n+1), groupName));
-  tomTimed.push(...battleLines(p, n+1));
-  if (isBattleDay(n+1) && !battlesFor(p, n+1).length) tomTimed.push({h:9998, s:line(BATTLE.S.emoji, BATTLE_TBD)});
+  if (kingdom) tomTimed.push(...kingdomBattles(p, n+1, evs, excl, short));
+  else {
+    if (p.opts.timedTomorrow) tomTimed.push(...groupedTimed(timedFor(p, n+1), groupName));
+    tomTimed.push(...battleLines(p, n+1));
+    if (isBattleDay(n+1) && !battlesFor(p, n+1).length) tomTimed.push({h:9998, s:line(BATTLE.S.emoji, BATTLE_TBD)});
+  }
   tomTimed.sort((a,b)=>a.h-b.h);
   tom.push(...tomTimed.map(x=>x.s));
-  tom.push(...extraLines(day.tomorrow));
+  tom.push(...extra(day.tomorrow));
 
   const trials = p.opts.trials ? p.trials.filter(t=>(t.days||[]).includes(wday(n))) : [];
   const foot = [];
@@ -703,15 +735,17 @@ function oneLine(text){
 }
 function item(s){ return String(s).replace(/^-\s*/,''); }
 // Normal chat message: no title or reminders (those go in the direct message); one line per section, blank line between.
-function buildGroup(p, n){
-  const c = collectDay(p, n, true), out = [], sep = ' · ';
+// kingdom: the same format for the whole kingdom, without the alliance's own times.
+function buildGroup(p, n, kingdom){
+  const c = collectDay(p, n, true, kingdom), out = [], sep = ' · ';
   if (c.today.length) out.push('Today (' + ddm(n) + '): ' + c.today.map(item).join(sep));
   if (c.ongoing.length) out.push('Ongoing: ' + c.ongoing.map(item).join(sep));
   if (c.tom.length) out.push('Tomorrow (' + ddm(n+1) + '): ' + c.tom.map(item).join(sep));
   if (c.trials.length) out.push('Trials: ' + c.trials.map(t=>(t.emoji ? t.emoji + ' ' : '') + t.name + ' ' + t.ratio).join(sep));
   if (c.foot.length) out.push(c.foot.join(' '));
-  // the main event takes a single line break, to stay within the 10 the game keeps
-  return (p.opts.groupLead ? '\n' : '') + (c.main.length ? c.main.join(', ') + '\n' : '') + out.join('\n\n');
+  // no empty line at the start: at most 6 blocks, so exactly the 10 line breaks the game keeps
+  if (c.main.length) out.unshift(c.main.join(', '));
+  return out.join('\n\n');
 }
 // Normal-message count: a line break is 1 (measured in game, 24/11); emoji counted as UTF-16 units (2) to be safe.
 function groupLength(s){ return s.length; }
@@ -825,14 +859,13 @@ function datesV16(st){
 // v14 -> v15: normal message starts with an empty line; editable "ends today" texts
 function footV15(st){
   const o = st.global.opts;
-  o.groupLead = true;
   if (o.endsToday === undefined) o.endsToday = '(* Event ends today.)';
   if (o.endsAt === undefined) o.endsAt = '({stars} Event ends {time}.)';
   st.schema = 15;
 }
 // v13 -> v14: group chat message (options, short text for the Mobilization tips)
 function groupV14(st){
-  const g = st.global; g.opts = Object.assign({groupLimit:512, groupBreaks:10, groupLead:false}, g.opts||{});
+  const g = st.global; g.opts = Object.assign({groupLimit:512, groupBreaks:10}, g.opts||{});
   for (const x of g.notes) if (!x.groupText && /^💡 Tips for Alliance Mobilization/.test(x.text)) x.groupText = MOB_GROUP;
   st.schema = 14;
 }
@@ -1047,7 +1080,7 @@ async function initRemote(){
 }
 
 // ---------------- render: message ----------------
-let gEdited = false;
+let gEdited = false, kEdited = false;
 function renderMessage(){
   if (!outEdited) $('out').value = buildMessage(V(), curDay);
   $('editedFlag').textContent = outEdited ? 'edited by hand' : '';
@@ -1056,12 +1089,16 @@ function renderMessage(){
   if (!gEdited) $('gOut').value = buildGroup(V(), curDay);
   $('gEditedFlag').textContent = gEdited ? 'edited by hand' : '';
   $('gResetOut').style.display = gEdited ? '' : 'none';
+  if (!kEdited) $('kOut').value = buildGroup(V(), curDay, true);
+  $('kEditedFlag').textContent = kEdited ? 'edited by hand' : '';
+  $('kResetOut').style.display = kEdited ? '' : 'none';
   renderGCount();
 }
-function renderGCount(){
-  const t = $('gOut').value, len = groupLength(t), br = lineBreaks(t);
+function renderGCount(){ chatCount('gOut', 'gCount'); chatCount('kOut', 'kCount'); }
+function chatCount(areaId, countId){
+  const t = $(areaId).value, len = groupLength(t), br = lineBreaks(t);
   const lim = GL().opts.groupLimit|0, maxBr = GL().opts.groupBreaks|0;
-  const el = $('gCount'), probs = [];
+  const el = $(countId), probs = [];
   if (lim > 0 && len > lim) probs.push((len-lim) + ' characters over: the game will cut the end');
   if (maxBr > 0 && br > maxBr) probs.push((br-maxBr) + ' line break(s) too many: the last lines will run together');
   el.className = probs.length ? 'bad' : 'muted';
@@ -1147,7 +1184,7 @@ function renderDay(){
     l.append(cb, s, t); list.appendChild(l);
   }
 }
-function changed(){ outEdited=false; gEdited=false; persist(); renderMessage(); }
+function changed(){ outEdited=false; gEdited=false; kEdited=false; persist(); renderMessage(); }
 
 // ---------------- render: settings ----------------
 function inp(type, val, cls, on){ const e=document.createElement('input'); e.type=type; if(type==='checkbox') e.checked=!!val; else e.value=val??''; if(cls) e.className=cls; e.addEventListener(type==='checkbox'?'change':'input', ()=>on(type==='checkbox'?e.checked:type==='number'?+e.value:e.value)); return e; }
@@ -1162,7 +1199,7 @@ function renderGeneral(){
   $('setAnchor').value=SH().anchor; $('anchorText').textContent = WD[wday(dnum(SH().anchor))] + ' ' + ddm(dnum(SH().anchor));
   $('optLead').checked=g.opts.leadNewline; $('optStartToday').checked=g.opts.startTodayInToday; $('optTimedTomorrow').checked=g.opts.timedTomorrow;
   $('optTrials').checked=g.opts.trials; $('optFooter').checked=g.opts.footer;
-  $('setEndsToday').value=g.opts.endsToday; $('setEndsAt').value=g.opts.endsAt; $('setGLimit').value=g.opts.groupLimit; $('setGBreaks').value=g.opts.groupBreaks; $('optGLead').checked=g.opts.groupLead;
+  $('setEndsToday').value=g.opts.endsToday; $('setEndsAt').value=g.opts.endsAt; $('setGLimit').value=g.opts.groupLimit; $('setGBreaks').value=g.opts.groupBreaks;
 }
 // Shared editor pieces for a cycle event: start date, length, period, day number
 function cycleEditors(ev, onDates){
@@ -1480,11 +1517,11 @@ function renderKingdoms(){
 }
 function renderAll(){
   renderSelectors(); renderGeneral(); renderDate(); renderBattles(); renderDay(); renderFixed(); renderAlliances(); renderKingdoms(); renderSpecial(); renderNotes(); renderPresets(); renderTrials();
-  outEdited=false; gEdited=false; renderMessage();
+  outEdited=false; gEdited=false; kEdited=false; renderMessage();
 }
 
 // ---------------- wiring ----------------
-function setDay(n){ curDay=n; outEdited=false; gEdited=false; renderDate(); renderBattles(); renderDay(); renderFixed(); renderKingdoms(); renderMessage(); }
+function setDay(n){ curDay=n; outEdited=false; gEdited=false; kEdited=false; renderDate(); renderBattles(); renderDay(); renderFixed(); renderKingdoms(); renderMessage(); }
 $('prevDay').onclick=()=>setDay(curDay-1);
 $('nextDay').onclick=()=>setDay(curDay+1);
 $('todayBtn').onclick=()=>setDay(todayUtc());
@@ -1493,6 +1530,8 @@ $('out').addEventListener('input', ()=>{ outEdited=true; $('editedFlag').textCon
 $('resetOut').onclick=()=>{ outEdited=false; renderMessage(); };
 $('gOut').addEventListener('input', ()=>{ gEdited=true; $('gEditedFlag').textContent='edited by hand'; $('gResetOut').style.display=''; renderGCount(); });
 $('gResetOut').onclick=()=>{ gEdited=false; renderMessage(); };
+$('kOut').addEventListener('input', ()=>{ kEdited=true; $('kEditedFlag').textContent='edited by hand'; $('kResetOut').style.display=''; renderGCount(); });
+$('kResetOut').onclick=()=>{ kEdited=false; renderMessage(); };
 async function copyFrom(areaId, btnId){
   const t=$(areaId).value, b=$(btnId);
   let ok=false;
@@ -1502,6 +1541,7 @@ async function copyFrom(areaId, btnId){
   b.textContent = ok ? 'Copied' : 'Select and copy'; setTimeout(()=>b.textContent='Copy', 1500);
 }
 $('gCopyBtn').onclick=()=>copyFrom('gOut','gCopyBtn');
+$('kCopyBtn').onclick=()=>copyFrom('kOut','kCopyBtn');
 $('copyBtn').onclick=async()=>{
   const t=$('out').value, b=$('copyBtn');
   let ok=false;
@@ -1519,7 +1559,6 @@ $('setGLimit').addEventListener('input', e=>{ GL().opts.groupLimit=Math.max(0, +
 $('setGBreaks').addEventListener('input', e=>{ GL().opts.groupBreaks=Math.max(0, +e.target.value|0); persist(); renderGCount(); });
 $('setEndsToday').addEventListener('input', e=>{ GL().opts.endsToday=e.target.value; settingsChanged(); });
 $('setEndsAt').addEventListener('input', e=>{ GL().opts.endsAt=e.target.value; settingsChanged(); });
-$('optGLead').onchange=e=>{ GL().opts.groupLead=e.target.checked; settingsChanged(); };
 // Moving the cycle start moves the "All kingdoms" events; kingdom events stay on their dates.
 function shiftAnchor(newIso){
   const delta = dnum(newIso) - dnum(SH().anchor);

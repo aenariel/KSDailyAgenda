@@ -1,7 +1,7 @@
 # KSDailyAgenda
 
-Daily agenda generator for Kingshot alliances: picks the day's events from the 28-day cycle and builds two ready-to-paste messages
-(the alliance "Group info" message and a compact "Normal message" for group chats).
+Daily agenda generator for Kingshot alliances: picks the day's events from the 28-day cycle and builds three ready-to-paste messages
+(the alliance "Group info" message, a compact "Normal message" for group chats and a "Kingdom message" without the alliance's own times).
 
 Live page: https://aenariel.github.io/KSDailyAgenda/
 
